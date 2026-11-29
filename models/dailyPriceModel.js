@@ -206,6 +206,45 @@ export function dailyClosingPricesSummary() {
 }
 
 /**
+ * Stato di aggiornamento dei prezzi di chiusura: conta quanti asset con
+ * storico locale hanno l'ultima quotazione già aggiornata a oggi vs. stantia.
+ *
+ * Legge solo dal DB, zero chiamate esterne — usato dal frontend per decidere
+ * se attivare l'aggiornamento batch (POST /api/prices/update) senza consumare
+ * quota EODHD.
+ *
+ * @returns {{ today: string, withHistory: number, stale: number, isCurrent: boolean }}
+ */
+export function getDailyPricesStatus() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const today = `${d.getFullYear()}-${mm}-${dd}`;
+
+  const row = db
+    .prepare(
+      `SELECT
+        COUNT(*) AS withHistory,
+        SUM(CASE WHEN max_date < ? THEN 1 ELSE 0 END) AS stale
+      FROM (
+        SELECT asset_id, MAX(price_date) AS max_date
+        FROM daily_asset_closing_prices
+        GROUP BY asset_id
+      )`
+    )
+    .get(today);
+
+  const withHistory = row.withHistory;
+  const stale = row.stale ?? 0;
+  return {
+    today,
+    withHistory,
+    stale,
+    isCurrent: stale === 0,
+  };
+}
+
+/**
  * Candidati all'aggiornamento dei prezzi di chiusura.
  *
  * Regola di elegibilità (decisione D2): posizioni attive (quantità netta > 0)

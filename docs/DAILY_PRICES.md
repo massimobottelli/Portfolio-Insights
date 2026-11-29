@@ -167,6 +167,10 @@ di tutti gli asset con serie storica.
 
 Comportamento:
 - **Dati**: `GET /api/prices/compare` (sola lettura dal DB locale).
+- **Aggiornamento preventivo**: all'apertura della pagina, se ci sono quotazioni
+  stantie, viene lanciato un aggiornamento batch (`POST /api/prices/update`).
+  Al termine, il grafico ricarica i dati da `/api/prices/compare` (vedi sezione
+  successiva).
 - **Normalizzazione base 0%**: per ogni asset, la serie parte dalla data del primo acquisto (o dall'inizio del periodo selezionato se successivo); il rendimento in ogni data $t$ è calcolato come $((P_t - P_0) / P_0) \times 100$, dove $P_0$ è il primo prezzo del periodo filtrato.
 - **Filtro temporale**: `1M / 3M / 6M / 1Y / YTD / All` con ricalcolo dinamico del rebase.
 - **Selettore asset interattivo**: chip per ciascun asset con colore associato,
@@ -179,9 +183,13 @@ Comportamento:
 - **Esclusioni trasparenti**: titoli BOND ed elementi senza storico vengono esclusi
   dal confronto con apposita nota esplicativa.
 
-## Aggiornamento automatico on-demand (alla visita della pagina)
+## Aggiornamento automatico (alla visita della pagina)
 
-All'apertura della pagina di dettaglio, il frontend verifica con il campo
+L'aggiornamento dei prezzi di chiusura avviene automaticamente in due modalità:
+
+### (a) Per-asset in AssetDetail
+
+All'apertura della pagina di dettaglio di un singolo asset, il frontend verifica con il campo
 `isCurrent` del GET (sezione precedente) se l'ultima quotazione in DB è
 aggiornata a oggi:
 
@@ -216,6 +224,30 @@ Messaggi a video durante l'aggiornamento:
 In caso di errore **il grafico resta visibile con gli ultimi dati disponibili**:
 la funzionalità è non critica e non blocca il resto della pagina.
 
+### (b) Batch automatico in Performance
+
+All'apertura della pagina Performance (`client/src/pages/Performance.tsx`),
+il frontend chiama `GET /api/prices/status` (lettura pura DB, zero quota EODHD)
+per verificare se ci sono quotazioni stantie:
+
+- **Tutto aggiornato** (`isCurrent: true`) → nessuna azione.
+- **Quotazioni stantie** (`isCurrent: false`) ed esecuzione non già tentata oggi →
+  chiamata automatica a `POST /api/prices/update` (batch), che aggiorna
+  incrementalmente tutti gli asset eleggibili (posizioni attive, esclusi BOND)
+  con la stessa logica della sezione [9.1](API.md#91-post-apipricesupdate).
+
+L'indicatore **"Aggiornamento quotazioni da EODHD…"** appare nella barra del
+titolo della pagina mentre il batch è in corso. Al termine, il componente
+`AssetComparisonChart` ricarica i dati da `GET /api/prices/compare` con le
+serie aggiornate.
+
+**Guardia anti-ripetizione**: una volta eseguito nell'arco della giornata,
+la pagina non tenta di nuovo il batch fino al giorno successivo (anche se
+l'ultima quotazione è del venerdì e il weekend la fa apparire "stantia").
+L'errore del provider degrada silenziosamente (solo log in console).
+Il rate limit del batch (6/min) è ampiamente sufficiente per un massimo di una
+chiamata al giorno.
+
 ## Limiti e comportamenti noti
 
 - **Simboli sempre qualificati (TICKER.EXCHANGE)**: EODHD risolve i ticker
@@ -243,8 +275,9 @@ la funzionalità è non critica e non blocca il resto della pagina.
 - Le quotazioni sono quelle del mercato specifico del simbolo mappato: valute
   diverse per lo stesso strumento su borse diverse non vengono convertite.
 - Nessuna rettifica per dividendi/split (`close` non adjustato, per design).
-- L'aggiornamento dei prezzi avviene (a) **automaticamente per il singolo
-  asset** alla visita della pagina di dettaglio con dati stantii, e (b)
-  **manualmente in batch** per tutti gli asset (API `POST /api/prices/update`
-  o script CLI). Non esiste alcuno scheduler/job automatico.
+- L'aggiornamento dei prezzi avviene (a) **automaticamente in batch per tutti gli
+  asset** all'apertura della pagina Performance con dati stantii, (b)
+  **automaticamente per il singolo asset** alla visita della pagina di dettaglio
+  con dati stantii, e (c) **manualmente** via API `POST /api/prices/update`
+  o script CLI. Non esiste alcuno scheduler/job automatico.
 - I test automatici non chiamano mai la rete (fetch mockato).

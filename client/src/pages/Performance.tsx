@@ -5,13 +5,14 @@
  * heatmap e statistiche. Le metriche di rischio sono nella pagina Rischi.
  */
 
-import { useEffect, useState, useCallback } from 'react';
-import { Calendar } from 'lucide-react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { Calendar, Loader2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type { PerformanceAnalytics } from '../lib/performanceApi';
 import { fetchPerformanceAnalytics } from '../lib/performanceApi';
 import { fetchAssetTypeIRRs, type AssetTypeIRRResponse } from '../lib/performanceApi';
 import type { PositionItem } from '../types';
+import { usePricesAutoRefresh } from '../lib/pricesRefresh';
 import MonthlyReturnsChart from '../components/performance/MonthlyReturnsChart';
 import MonthlyReturnsHeatmap from '../components/performance/MonthlyReturnsHeatmap';
 import PeriodStatistics from '../components/performance/PeriodStatistics';
@@ -42,6 +43,19 @@ export default function Performance() {
   const [analytics, setAnalytics] = useState<PerformanceAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Aggiornamento batch automatico all'apertura (nessun blocco UI)
+  const { refreshing, done } = usePricesAutoRefresh();
+
+  // Quando il batch termina, incrementa refreshKey per ricaricare il grafico
+  const prevDoneRef = useRef(false);
+  useEffect(() => {
+    if (done && !prevDoneRef.current) {
+      setRefreshKey((k) => k + 1);
+    }
+    prevDoneRef.current = done;
+  }, [done]);
 
   // Fetch IRR per tipo asset + posizioni portfolio + singoli asset IRR (parallelo, una sola volta)
   const [irrs, setIrrs] = useState<Record<string, AssetTypeIRRResponse | null>>({});
@@ -135,8 +149,16 @@ export default function Performance() {
 
   return (
     <div className="space-y-4 lg:space-y-6">
-      {/* Titolo pagina */}
-      <h1 className="text-2xl font-bold text-paper" style={{ fontFamily: 'var(--font-display)' }}>Performance</h1>
+      {/* Titolo pagina + indicatore aggiornamento quotazioni */}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-paper" style={{ fontFamily: 'var(--font-display)' }}>Performance</h1>
+        {refreshing && (
+          <div className="flex items-center gap-2 text-xs text-muted bg-ink-800/80 rounded-lg px-3 py-1.5 border border-ink-600">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <span>Aggiornamento quotazioni da EODHD…</span>
+          </div>
+        )}
+      </div>
 
       {/* Top bar: last update date */}
       <div className="flex justify-end">
@@ -181,7 +203,10 @@ export default function Performance() {
           )}
 
           {/* Confronto Rendimenti Asset — grafico comparativo multi-linea normalizzato a base 0% */}
-          <AssetComparisonChart portfolioSeries={analytics.cumulativeSeries} />
+          <AssetComparisonChart
+            portfolioSeries={analytics.cumulativeSeries}
+            refreshKey={refreshKey}
+          />
 
           {/* Monthly Returns Bar Chart */}
           <div className="bg-ink-800 rounded-xl border border-ink-600 p-4 lg:p-6">

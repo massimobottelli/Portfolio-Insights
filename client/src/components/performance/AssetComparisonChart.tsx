@@ -35,9 +35,11 @@ const PORTFOLIO_COLOR = 'var(--bull)'; // Emerald 500
 
 interface AssetComparisonChartProps {
   portfolioSeries?: Array<{ date: string; value: number }>;
+  /** Incrementato quando l'aggiornamento batch completo: il grafico ricarica i dati */
+  refreshKey?: number;
 }
 
-export default function AssetComparisonChart({ portfolioSeries }: AssetComparisonChartProps) {
+export default function AssetComparisonChart({ portfolioSeries, refreshKey }: AssetComparisonChartProps) {
   const isMobile = useIsMobile();
   const [range, setRange] = useState<TimeRange>('1y');
   const [assets, setAssets] = useState<ComparisonAssetItem[]>([]);
@@ -72,7 +74,7 @@ export default function AssetComparisonChart({ portfolioSeries }: AssetCompariso
 
   useEffect(() => {
     loadComparisonData();
-  }, [loadComparisonData]);
+  }, [loadComparisonData, refreshKey]);
 
   // Mappa stabile ID -> Colore assegnato all'asset
   const assetColors = useMemo(() => {

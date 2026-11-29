@@ -34,6 +34,7 @@ import {
   getDailyClosingPrices,
   getDailyPriceCandidates,
   getDailyPricesForComparison,
+  getDailyPricesStatus,
   getEodhdSymbolForAsset,
   getLatestPriceDate,
   upsertDailyClosingPrices,
@@ -445,5 +446,26 @@ export function getPriceComparisonHandler(req, res) {
   } catch (error) {
     console.error('Price comparison fetch error:', error);
     res.status(500).json({ error: 'Errore nel recupero dei dati di confronto prezzi' });
+  }
+}
+
+/**
+ * GET /api/prices/status — stato di aggiornamento dei prezzi di chiusura.
+ *
+ * Lettura pura dal DB locale (nessuna chiamata esterna, nessun rate limit):
+ * conta quanti asset con storico hanno l'ultima quotazione già aggiornata a
+ * oggi vs. stantia. Il frontend usa questa risposta per decidere se attivare
+ * l'aggiornamento batch (POST /api/prices/update).
+ *
+ * Risposte:
+ * - 200 con { today, withHistory, stale, isCurrent }
+ */
+export function getDailyPricesStatusHandler(req, res) {
+  try {
+    const status = getDailyPricesStatus();
+    res.status(200).json(status);
+  } catch (error) {
+    console.error('Daily prices status error:', error);
+    res.status(500).json({ error: 'Errore nel recupero dello stato prezzi' });
   }
 }
