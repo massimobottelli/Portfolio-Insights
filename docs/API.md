@@ -95,6 +95,7 @@ Le route sono organizzate per dominio e montate in `app.js`:
 | DELETE | `/api/orders/:id` | Elimina un singolo ordine di mercato |
 | POST | `/api/prices/update` | Aggiornamento incrementale prezzi di chiusura (fonte EODHD) |
 | GET | `/api/prices/compare` | Storico prezzi di chiusura per il confronto multi-asset |
+| GET | `/api/prices/status` | Stato di aggiornamento delle quotazioni (lettura pura DB) |
 | GET | `/api/prices/asset/:assetId` | Storico prezzi di chiusura di un asset |
 | POST | `/api/prices/asset/:assetId/refresh` | Aggiornamento on-demand prezzi di un asset (fonte EODHD) |
 
@@ -1456,6 +1457,38 @@ quotazioni storiche.
   ]
 }
 ```
+
+---
+
+### 9.5 GET `/api/prices/status`
+
+Stato di aggiornamento dei prezzi di chiusura. Lettura pura dal DB locale (nessuna
+chiamata esterna, nessuna quota consumata): conta quanti asset con storico hanno
+l'ultima quotazione già aggiornata a oggi vs. stantia. Il frontend usa questa
+risposta per decidere se attivare l'aggiornamento batch via `POST /api/prices/update`
+senza consumare quota EODHD.
+
+**Nessun parametro.** Nessun rate limit (endpoint read-only).
+
+**Risposta `200`:**
+
+```json
+{
+  "today": "2026-11-29",
+  "withHistory": 8,
+  "stale": 3,
+  "isCurrent": false
+}
+```
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `today` | `string` | Data odierna in formato ISO YYYY-MM-DD (fuso locale server) |
+| `withHistory` | `number` | Asset con almeno una riga in `daily_asset_closing_prices` |
+| `stale` | `number` | Asset con l'ultima quotazione anteriore a oggi |
+| `isCurrent` | `boolean` | `true` se `stale === 0` (tutti gli storici sono aggiornati) |
+
+**Codici di errore:** `500` con `{ "error": "Errore nel recupero dello stato prezzi" }`.
 
 ---
 

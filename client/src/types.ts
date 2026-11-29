@@ -117,6 +117,14 @@ export interface PriceComparisonResponse {
   assets: ComparisonAssetItem[];
 }
 
+/** Risposta di GET /api/prices/status */
+export interface PricesStatusResponse {
+  today: string;
+  withHistory: number;
+  stale: number;
+  isCurrent: boolean;
+}
+
 export interface TWRAnnualItem {
   year: number;
   twr: number;

@@ -22,8 +22,10 @@ import {
   refreshAssetPricesHandler,
   getAssetDailyPricesHandler,
   getPriceComparisonHandler,
+  getDailyPricesStatusHandler,
 } from '../../controllers/dailyPriceController.js';
 import { countDailyClosingPrices } from '../dailyPriceModel.js';
+import { getDailyPricesStatus } from '../dailyPriceModel.js';
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS assets (
@@ -556,5 +558,97 @@ describe('getPriceComparisonHandler (Express)', () => {
     expect(r.body.assets[0].id).toBe('a2');
     expect(r.body.assets[0].prices).toHaveLength(2);
     expect(r.body.assets[0].prices[0].date).toBe('2024-01-02');
+  });
+});
+
+describe('getDailyPricesStatus', () => {
+  beforeEach(() => {
+    resetDb();
+    vi.clearAllMocks();
+  });
+
+  it('senza storico: withHistory=0, isCurrent=true', () => {
+    const status = getDailyPricesStatus();
+    expect(status.withHistory).toBe(0);
+    expect(status.stale).toBe(0);
+    expect(status.isCurrent).toBe(true);
+    expect(status.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('con storico già aggiornato a oggi: isCurrent=true', () => {
+    const status1 = getDailyPricesStatus();
+    insertAsset({ id: 'a1', isin: 'IS1', ticker: 'T1', name: 'A Asset', exchange: 'T1.EX' });
+    seedHistory('a1', [{ date: status1.today, close: 10 }]);
+    const status2 = getDailyPricesStatus();
+    expect(status2.withHistory).toBe(1);
+    expect(status2.stale).toBe(0);
+    expect(status2.isCurrent).toBe(true);
+  });
+
+  it('con storico stantio (ieri): stale=1, isCurrent=false', () => {
+    const status1 = getDailyPricesStatus();
+    const yesterday = isoDateShift(-1);
+    insertAsset({ id: 'a1', isin: 'IS1', ticker: 'T1', name: 'A Asset', exchange: 'T1.EX' });
+    seedHistory('a1', [{ date: yesterday, close: 10 }]);
+    const status2 = getDailyPricesStatus();
+    expect(status2.withHistory).toBe(1);
+    expect(status2.stale).toBe(1);
+    expect(status2.isCurrent).toBe(false);
+  });
+
+  it('asset aggiornato e asset stantio: isCurrent=false', () => {
+    const status1 = getDailyPricesStatus();
+    const yesterday = isoDateShift(-1);
+    insertAsset({ id: 'a1', isin: 'IS1', ticker: 'T1', name: 'A Asset', exchange: 'T1.EX' });
+    insertAsset({ id: 'a2', isin: 'IS2', ticker: 'T2', name: 'B Asset', exchange: 'T2.EX' });
+    seedHistory('a1', [{ date: status1.today, close: 10 }]);
+    seedHistory('a2', [{ date: yesterday, close: 20 }]);
+    const status2 = getDailyPricesStatus();
+    expect(status2.withHistory).toBe(2);
+    expect(status2.stale).toBe(1);
+    expect(status2.isCurrent).toBe(false);
+  });
+});
+
+describe('getDailyPricesStatusHandler (Express)', () => {
+  const res = () => {
+    const r = { statusCode: null, body: null };
+    r.status = (code) => {
+      r.statusCode = code;
+      return r;
+    };
+    r.json = (body) => {
+      r.body = body;
+      return r;
+    };
+    return r;
+  };
+
+  beforeEach(() => {
+    resetDb();
+    vi.clearAllMocks();
+  });
+
+  it('restituisce 200 con la struttura corretta', () => {
+    const r = res();
+    getDailyPricesStatusHandler({}, r);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toHaveProperty('today');
+    expect(r.body).toHaveProperty('withHistory');
+    expect(r.body).toHaveProperty('stale');
+    expect(r.body).toHaveProperty('isCurrent');
+  });
+
+  it('stato con storico stantio: stale > 0', () => {
+    const status1 = getDailyPricesStatus();
+    const yesterday = isoDateShift(-1);
+    insertAsset({ id: 'a1', isin: 'IS1', ticker: 'T1', name: 'A Asset', exchange: 'T1.EX' });
+    seedHistory('a1', [{ date: yesterday, close: 10 }]);
+    const r = res();
+    getDailyPricesStatusHandler({}, r);
+    expect(r.statusCode).toBe(200);
+    expect(r.body.withHistory).toBe(1);
+    expect(r.body.stale).toBe(1);
+    expect(r.body.isCurrent).toBe(false);
   });
 });

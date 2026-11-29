@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getAssetDailyPricesHandler,
+  getDailyPricesStatusHandler,
   getPriceComparisonHandler,
   refreshAssetPricesHandler,
   updateDailyPricesHandler,
@@ -33,6 +34,10 @@ router.post('/update', updateLimiter, updateDailyPricesHandler);
 // GET /api/prices/compare — lettura storico prezzi per confronto multi-asset.
 // Sola lettura dal DB locale, nessuna chiamata esterna: senza rate limit.
 router.get('/compare', getPriceComparisonHandler);
+
+// GET /api/prices/status — stato di aggiornamento prezzi di chiusura.
+// Sola lettura dal DB locale, nessuna chiamata esterna: senza rate limit.
+router.get('/status', getDailyPricesStatusHandler);
 
 // GET /api/prices/asset/:assetId — lettura storico prezzi di chiusura di un asset.
 // Sola lettura dal DB locale, nessuna chiamata esterna: senza rate limit.
